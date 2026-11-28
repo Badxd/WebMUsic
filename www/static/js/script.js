@@ -42,34 +42,42 @@ let firstPoll = true;
 // ── In-app sound ─────────────────────────────────────────
 // The Video Chat plays the song through the bot's assistant. This <audio> plays the same track from
 // /api/stream/<chat> so the page has sound too, kept in step with the room (track, position, pause, speed).
+// Mobile WebViews only allow sound after a tap, so the "Join Room" tap unlocks the player (silent clip), and
+// any later tap retries if the browser still blocked it. There is no sound button: it just plays.
 const audio = $("player-audio");
-const soundBtn = $("btn-sound");
-const soundNote = $("sound-note");
-let soundOn = true;
+const SILENT = "data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
 let trackKey = "";
 let pendingSeek = null;
 let trackWarned = false;
+let lastSong = null;
 
-function setSoundNote(msg) { soundNote.textContent = msg || ""; soundNote.hidden = !msg; }
-function updateSoundButton() {
-  soundBtn.setAttribute("aria-pressed", String(soundOn));
-  soundBtn.textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
+function unlockAudio() {
+  try {
+    audio.muted = false;
+    audio.src = SILENT;
+    const p = audio.play();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
 }
 function tryPlay() {
   const p = audio.play();
-  if (p && p.catch) p.catch(() => setSoundNote("Tap “Sound on” to start the sound."));
+  if (p && p.catch) p.catch(() => { /* blocked: the next tap on the page starts it */ });
 }
+function resumeIfBlocked() {
+  if (lastSong && lastSong.playing && audio.paused && trackKey && !audio.error) tryPlay();
+}
+["pointerdown", "touchend", "click", "keydown"].forEach((ev) => document.addEventListener(ev, resumeIfBlocked, { passive: true }));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeIfBlocked(); });
+
 function syncAudio(song) {
-  if (!song || !soundOn) {
-    if (!audio.paused) audio.pause();
-    if (!song) { audio.removeAttribute("src"); audio.load(); trackKey = ""; setSoundNote(""); }
+  if (!song) {
+    if (trackKey) { audio.pause(); audio.removeAttribute("src"); audio.load(); trackKey = ""; }
     return;
   }
   const key = song.id || song.title;
   if (key !== trackKey) {
     trackKey = key;
     trackWarned = false;
-    setSoundNote("");
     pendingSeek = song.seek || 0;
     audio.src = `/api/stream/${chatId}?t=${encodeURIComponent(key)}`;
     audio.load();
@@ -85,17 +93,12 @@ function syncAudio(song) {
 }
 audio.addEventListener("loadedmetadata", () => {
   if (pendingSeek !== null) { try { audio.currentTime = pendingSeek; } catch (e) {} pendingSeek = null; }
+  if (lastSong && lastSong.playing) tryPlay();
 });
+audio.addEventListener("canplay", () => { if (lastSong && lastSong.playing && audio.paused) tryPlay(); });
 audio.addEventListener("error", () => {
-  if (!trackWarned) { trackWarned = true; setSoundNote("Sound for this track is only in the Video Chat."); }
+  if (trackKey && !trackWarned) { trackWarned = true; showToast("Sound for this track is only in the Video Chat"); }
 });
-soundBtn.addEventListener("click", () => {
-  soundOn = !soundOn;
-  updateSoundButton();
-  if (soundOn) { trackKey = ""; setSoundNote(""); lastSong && syncAudio(lastSong); if (lastSong && lastSong.playing) tryPlay(); }
-  else { audio.pause(); setSoundNote(""); }
-});
-let lastSong = null;
 
 function showToast(msg) {
   const t = $("toast");
@@ -165,7 +168,7 @@ $("join-btn").addEventListener("click", () => {
   workspace.classList.remove("hidden");
   document.body.dataset.view = "room";
   workspace.focus();
-  updateSoundButton();
+  unlockAudio();
   roomStartedAt = Date.now();
   $("profile-room").textContent = $("join-chat-name").textContent;
   profileTimer = setInterval(() => {

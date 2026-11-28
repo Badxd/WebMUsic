@@ -2,7 +2,7 @@
 
 | Problem seen | Cause | Fix |
 |---|---|---|
-| No sound in the mini app | The page had no audio player and the server had no audio endpoint | New `GET /api/stream/<chat>` (HTTP Range support, 2 MB chunks) serves the file of the track now playing; the page plays it in an `<audio>` element kept in sync (track, position, pause/resume, speed). A "Sound on/off" button controls it. |
+| No sound in the mini app | The page had no audio player and the server had no audio endpoint | New `GET /api/stream/<chat>` (HTTP Range support, 2 MB chunks) serves the file of the track now playing; the page plays it in an `<audio>` element kept in sync (track, position, pause/resume, speed). There is no sound button: the song plays by itself. The "Join Room" tap unlocks the player with a silent clip (mobile WebViews only allow sound after a tap), and any later tap retries if the browser still blocked it. |
 | `Requested by <a href="tg://user?id=…">…</a>` shown as text | The bot stores a Telegram HTML mention; the page shows text | `plain_name()` strips tags and decodes entities before the JSON is sent (current song and queue) |
 | Boxes / missing characters in names | Android font lacks the symbols | Wider font fallback list in `style.css` (cannot cover every Unicode block) |
 | Controls visible to everyone, "Admins only" toast | `.controls{display:flex}` overrode the `hidden` attribute; the admin check also failed on a single failed Telegram request | `[hidden]{display:none!important}`; `cached_is_admin()` caches for 30 s and drops an admin only after two failed checks; fewer Telegram calls from the 2 s polling |
