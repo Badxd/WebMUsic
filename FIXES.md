@@ -1,0 +1,13 @@
+# Fixes in this build
+
+| Problem seen | Cause | Fix |
+|---|---|---|
+| No sound in the mini app | The page had no audio player and the server had no audio endpoint | New `GET /api/stream/<chat>` (HTTP Range support, 2 MB chunks) serves the file of the track now playing; the page plays it in an `<audio>` element kept in sync (track, position, pause/resume, speed). A "Sound on/off" button controls it. |
+| `Requested by <a href="tg://user?id=…">…</a>` shown as text | The bot stores a Telegram HTML mention; the page shows text | `plain_name()` strips tags and decodes entities before the JSON is sent (current song and queue) |
+| Boxes / missing characters in names | Android font lacks the symbols | Wider font fallback list in `style.css` (cannot cover every Unicode block) |
+| Controls visible to everyone, "Admins only" toast | `.controls{display:flex}` overrode the `hidden` attribute; the admin check also failed on a single failed Telegram request | `[hidden]{display:none!important}`; `cached_is_admin()` caches for 30 s and drops an admin only after two failed checks; fewer Telegram calls from the 2 s polling |
+| Possible crash when a browser drops an audio request | `send()` raised SIGPIPE | `MSG_NOSIGNAL` and a full send loop |
+
+Limits: sound works only when the track has a local downloaded file (YouTube/search tracks do; m3u8 or direct URL tracks answer 404 and the page says sound is Video Chat only).
+Not changed: the control API still trusts the `user_id` sent by the page (no Telegram `initData` signature check). Anyone who knows an admin's id could call `/api/control`. Verifying `initData` with the bot token is the proper fix.
+Checked here: JavaScript syntax, `plain_name()` in isolation. The C++ was not built (no toolchain/dependencies in this environment); build it on Heroku or locally and report any compiler message.

@@ -39,6 +39,64 @@ let lastChatTs = 0;
 let prevPeopleIds = new Set();
 let firstPoll = true;
 
+// ── In-app sound ─────────────────────────────────────────
+// The Video Chat plays the song through the bot's assistant. This <audio> plays the same track from
+// /api/stream/<chat> so the page has sound too, kept in step with the room (track, position, pause, speed).
+const audio = $("player-audio");
+const soundBtn = $("btn-sound");
+const soundNote = $("sound-note");
+let soundOn = true;
+let trackKey = "";
+let pendingSeek = null;
+let trackWarned = false;
+
+function setSoundNote(msg) { soundNote.textContent = msg || ""; soundNote.hidden = !msg; }
+function updateSoundButton() {
+  soundBtn.setAttribute("aria-pressed", String(soundOn));
+  soundBtn.textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
+}
+function tryPlay() {
+  const p = audio.play();
+  if (p && p.catch) p.catch(() => setSoundNote("Tap “Sound on” to start the sound."));
+}
+function syncAudio(song) {
+  if (!song || !soundOn) {
+    if (!audio.paused) audio.pause();
+    if (!song) { audio.removeAttribute("src"); audio.load(); trackKey = ""; setSoundNote(""); }
+    return;
+  }
+  const key = song.id || song.title;
+  if (key !== trackKey) {
+    trackKey = key;
+    trackWarned = false;
+    setSoundNote("");
+    pendingSeek = song.seek || 0;
+    audio.src = `/api/stream/${chatId}?t=${encodeURIComponent(key)}`;
+    audio.load();
+  }
+  audio.playbackRate = song.speed > 0 ? song.speed : 1;
+  if (audio.readyState >= 1) {
+    if (Math.abs(audio.currentTime - song.seek) > 2.5) audio.currentTime = song.seek;
+  } else {
+    pendingSeek = song.seek || 0;
+  }
+  if (song.playing) { if (audio.paused && !audio.error) tryPlay(); }
+  else if (!audio.paused) audio.pause();
+}
+audio.addEventListener("loadedmetadata", () => {
+  if (pendingSeek !== null) { try { audio.currentTime = pendingSeek; } catch (e) {} pendingSeek = null; }
+});
+audio.addEventListener("error", () => {
+  if (!trackWarned) { trackWarned = true; setSoundNote("Sound for this track is only in the Video Chat."); }
+});
+soundBtn.addEventListener("click", () => {
+  soundOn = !soundOn;
+  updateSoundButton();
+  if (soundOn) { trackKey = ""; setSoundNote(""); lastSong && syncAudio(lastSong); if (lastSong && lastSong.playing) tryPlay(); }
+  else { audio.pause(); setSoundNote(""); }
+});
+let lastSong = null;
+
 function showToast(msg) {
   const t = $("toast");
   t.textContent = msg;
@@ -107,6 +165,7 @@ $("join-btn").addEventListener("click", () => {
   workspace.classList.remove("hidden");
   document.body.dataset.view = "room";
   workspace.focus();
+  updateSoundButton();
   roomStartedAt = Date.now();
   $("profile-room").textContent = $("join-chat-name").textContent;
   profileTimer = setInterval(() => {
@@ -170,19 +229,23 @@ function render(data) {
     $("time-cur").textContent = "0:00";
     $("time-dur").textContent = "0:00";
     stopProgressTimer();
+    lastSong = null;
+    syncAudio(null);
   } else {
     const song = data.song;
     $("song-title").textContent = song.title;
     $("song-by").textContent = song.requested_by ? `Requested by ${song.requested_by}` : "";
     $("time-dur").textContent = fmtTime(song.duration_sec);
     if (song.thumbnail) {
-      $("art").style.backgroundImage = `url(${song.thumbnail})`;
+      $("art").style.backgroundImage = `url("${String(song.thumbnail).replace(/["\\\n]/g, "")}")`;
       $("art").style.backgroundSize = "cover";
       $("art").textContent = "";
     }
     localPlaying = song.playing;
     $("btn-playpause").textContent = localPlaying ? "⏸" : "▶";
     startProgressTimer(song.seek, song.duration_sec, song.playing);
+    lastSong = song;
+    syncAudio(song);
   }
 
   renderQueue(data.queue || []);

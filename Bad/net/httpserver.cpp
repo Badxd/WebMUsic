@@ -5,7 +5,11 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <filesystem>
+#include <mutex>
 #include <fstream>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -61,7 +65,7 @@ std::map<std::string, std::string> parse_query(const std::string& qs) {
 }
 
 struct Request {
-    std::string method, path, query, body;
+    std::string method, path, query, body, range;  // range = raw "Range:" header value
     std::map<std::string, std::string> params;  // merged query params
 };
 
@@ -69,6 +73,7 @@ struct Response {
     int status = 200;
     std::string content_type = "application/json; charset=utf-8";
     std::string body;
+    std::string extra_headers;  // already formatted "Name: value\r\n" lines
 };
 
 bool ends_with(const std::string& s, const std::string& suffix) {
@@ -79,6 +84,17 @@ std::string content_type_for(const std::string& path) {
     if (ends_with(path, ".html")) return "text/html; charset=utf-8";
     if (ends_with(path, ".css")) return "text/css; charset=utf-8";
     if (ends_with(path, ".js")) return "application/javascript; charset=utf-8";
+    return "application/octet-stream";
+}
+
+std::string audio_type_for(const std::string& path) {
+    std::string ext = util::lower(std::filesystem::path(path).extension().string());
+    if (ext == ".mp3") return "audio/mpeg";
+    if (ext == ".m4a" || ext == ".mp4" || ext == ".aac") return "audio/mp4";
+    if (ext == ".webm") return "audio/webm";
+    if (ext == ".ogg" || ext == ".opus" || ext == ".oga") return "audio/ogg";
+    if (ext == ".wav") return "audio/wav";
+    if (ext == ".flac") return "audio/flac";
     return "application/octet-stream";
 }
 
@@ -110,6 +126,47 @@ std::string utf8_truncate(const std::string& s, size_t max_chars) {
     return s.substr(0, i);
 }
 
+// The bot stores "requested by" as a Telegram HTML mention (<a href="tg://user?id=…">name</a>).
+// The page shows it as plain text, so strip tags and decode entities before sending it as JSON.
+std::string plain_name(const std::string& s) {
+    std::string out;
+    bool in_tag = false;
+    for (char c : s) {
+        if (c == '<') in_tag = true;
+        else if (c == '>') in_tag = false;
+        else if (!in_tag) out += c;
+    }
+    const std::pair<const char*, const char*> ents[] = {{"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", "\""}, {"&#39;", "'"}, {"&amp;", "&"}};
+    for (const auto& e : ents) {
+        const std::string from = e.first, to = e.second;
+        for (size_t pos = 0; (pos = out.find(from, pos)) != std::string::npos; pos += to.size()) out.replace(pos, from.size(), to);
+    }
+    return utf8_truncate(out, 60);
+}
+
+// is_admin() asks Telegram on every call and reports "false" when that request fails. The page polls every 2 s per
+// listener, so one hiccup made the controls answer "Admins only" for a real admin. Cache the answer for 30 s and only
+// drop an admin after two checks in a row say no.
+bool cached_is_admin(i64 chat, i64 user) {
+    struct Entry { bool value = false; int misses = 0; std::chrono::steady_clock::time_point at{}; };
+    static std::mutex m;
+    static std::map<std::pair<i64, i64>, Entry> cache;
+    const auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> g(m);
+        auto it = cache.find({chat, user});
+        if (it != cache.end() && now - it->second.at < std::chrono::seconds(30)) return it->second.value;
+    }
+    const bool fresh = is_admin(chat, user);
+    std::lock_guard<std::mutex> g(m);
+    Entry& e = cache[{chat, user}];
+    if (fresh) { e.value = true; e.misses = 0; }
+    else if (e.value && ++e.misses < 2) { /* keep the previous "admin" answer for one more round */ }
+    else { e.value = false; e.misses = 0; }
+    e.at = now;
+    return e.value;
+}
+
 Person person_from_params(const std::map<std::string, std::string>& p) {
     Person person;
     auto get = [&](const char* k) { auto it = p.find(k); return it != p.end() ? it->second : std::string(); };
@@ -137,7 +194,9 @@ json build_state(i64 chat_id, const Person& viewer) {
             {"url", cur->url},
             {"duration_sec", cur->duration_sec},
             {"thumbnail", cur->thumbnail},
-            {"requested_by", cur->user},
+            {"requested_by", plain_name(cur->user)},
+            {"id", cur->id},
+            {"speed", cur->speed},
             {"seek", cur->position()},
             {"playing", cur->paused_at_ms == 0},
         };
@@ -145,7 +204,7 @@ json build_state(i64 chat_id, const Person& viewer) {
 
     json q = json::array();
     for (auto& t : queue().get_queue(chat_id))
-        if (t) q.push_back(json{{"title", t->title}, {"duration", t->duration}, {"requested_by", t->user}});
+        if (t) q.push_back(json{{"title", t->title}, {"duration", t->duration}, {"requested_by", plain_name(t->user)}});
 
     json people = json::array();
     for (auto& p : get_listeners(chat_id)) people.push_back(person_json(p));
@@ -163,7 +222,7 @@ json build_state(i64 chat_id, const Person& viewer) {
         {"listeners", listener_count(chat_id)},
         {"listener_people", people},
         {"chat_log", chat},
-        {"is_admin", viewer.user_id ? is_admin(chat_id, viewer.user_id) : false},
+        {"is_admin", viewer.user_id ? cached_is_admin(chat_id, viewer.user_id) : false},
     };
 }
 
@@ -192,6 +251,58 @@ Response route(const Request& req) {
         res.status = 404; res.body = "not found"; res.content_type = "text/plain"; return res;
     }
 
+    if (req.method == "GET" && util::starts_with(req.path, "/api/stream/")) {
+        // Streams the audio file of the track that is playing right now (same file the Video Chat uses), with HTTP Range
+        // support so the browser can seek. The chat id selects the track; no file path is ever taken from the client.
+        res.content_type = "application/json; charset=utf-8";
+        i64 chat_id = parse_chat_id(req.path.substr(12));
+        TrackPtr cur = queue().get_current(chat_id);
+        if (!cur || !db().get_call(chat_id)) { res.status = 404; res.body = json{{"error", "not_playing"}}.dump(); return res; }
+        const std::string path = cur->file_path;
+        std::error_code ec;
+        if (path.empty() || util::starts_with(path, "http") || !std::filesystem::is_regular_file(path, ec)) {
+            res.status = 404; res.body = json{{"error", "no_local_audio"}}.dump(); return res;
+        }
+        const unsigned long long size = std::filesystem::file_size(path, ec);
+        unsigned long long start = 0, end = size ? size - 1 : 0;
+        bool partial = false;
+        if (util::starts_with(req.range, "bytes=")) {
+            const std::string spec = req.range.substr(6);
+            const auto dash = spec.find('-');
+            try {
+                if (dash != std::string::npos && dash > 0) {
+                    start = std::stoull(spec.substr(0, dash));
+                    if (dash + 1 < spec.size()) end = std::stoull(spec.substr(dash + 1));
+                    partial = true;
+                } else if (dash == 0 && spec.size() > 1) {  // suffix range: last N bytes
+                    const unsigned long long n = std::stoull(spec.substr(1));
+                    start = n >= size ? 0 : size - n;
+                    partial = true;
+                }
+            } catch (...) { partial = false; start = 0; end = size ? size - 1 : 0; }
+        }
+        if (size == 0 || start >= size) {
+            res.status = 416; res.extra_headers = "Content-Range: bytes */" + std::to_string(size) + "\r\n";
+            res.body = ""; return res;
+        }
+        if (end >= size) end = size - 1;
+        constexpr unsigned long long kMaxChunk = 2ull * 1024 * 1024;  // keep each answer small; browsers ask for the next range
+        if (end - start + 1 > kMaxChunk) { end = start + kMaxChunk - 1; partial = true; }
+        std::ifstream f(path, std::ios::binary);
+        if (!f) { res.status = 404; res.body = json{{"error", "no_local_audio"}}.dump(); return res; }
+        f.seekg(static_cast<std::streamoff>(start));
+        res.body.resize(static_cast<size_t>(end - start + 1));
+        f.read(&res.body[0], static_cast<std::streamsize>(res.body.size()));
+        res.body.resize(static_cast<size_t>(f.gcount()));
+        res.content_type = audio_type_for(path);
+        res.extra_headers = "Accept-Ranges: bytes\r\nCache-Control: no-store\r\n";
+        if (partial) {
+            res.status = 206;
+            res.extra_headers += "Content-Range: bytes " + std::to_string(start) + "-" + std::to_string(start + res.body.size() - 1) + "/" + std::to_string(size) + "\r\n";
+        }
+        return res;
+    }
+
     if (util::starts_with(req.path, "/api/room/")) {
         i64 chat_id = parse_chat_id(req.path.substr(10));
         Person viewer = person_from_params(req.params);
@@ -213,7 +324,7 @@ Response route(const Request& req) {
         }
         i64 user_id = 0;
         try { user_id = std::stoll(it_uid->second); } catch (...) {}
-        if (!user_id || !is_admin(chat_id, user_id)) {
+        if (!user_id || !cached_is_admin(chat_id, user_id)) {
             res.status = 403; res.body = json{{"ok", false}, {"error", "not_admin"}}.dump(); return res;
         }
         if (!db().get_call(chat_id)) {
@@ -289,6 +400,7 @@ bool read_request(int fd, Request& req) {
         if (colon == std::string::npos) continue;
         std::string key = util::lower(util::trim(line.substr(0, colon)));
         std::string val = util::trim(line.substr(colon + 1));
+        if (key == "range") req.range = val;
         if (key == "content-length") { try { content_length = std::stoul(val); } catch (...) {} }
     }
 
@@ -303,7 +415,7 @@ bool read_request(int fd, Request& req) {
 
 void write_response(int fd, const Response& res) {
     static const std::map<int, std::string> reasons = {
-        {200, "OK"}, {204, "No Content"}, {400, "Bad Request"},
+        {200, "OK"}, {204, "No Content"}, {206, "Partial Content"}, {400, "Bad Request"}, {416, "Range Not Satisfiable"},
         {403, "Forbidden"}, {404, "Not Found"}, {500, "Internal Server Error"},
     };
     auto it = reasons.find(res.status);
@@ -311,11 +423,17 @@ void write_response(int fd, const Response& res) {
     out << "HTTP/1.1 " << res.status << " " << (it != reasons.end() ? it->second : "") << "\r\n"
         << "Content-Type: " << res.content_type << "\r\n"
         << "Content-Length: " << res.body.size() << "\r\n"
+        << res.extra_headers
         << "Access-Control-Allow-Origin: *\r\n"
         << "Connection: close\r\n\r\n"
         << res.body;
     std::string s = out.str();
-    send(fd, s.data(), s.size(), 0);
+    size_t sent = 0;
+    while (sent < s.size()) {  // MSG_NOSIGNAL: a browser that drops an audio request must not kill the bot with SIGPIPE
+        ssize_t n = send(fd, s.data() + sent, s.size() - sent, MSG_NOSIGNAL);
+        if (n <= 0) break;
+        sent += static_cast<size_t>(n);
+    }
 }
 
 void handle_connection(int fd) {

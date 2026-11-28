@@ -31,7 +31,7 @@
   --radius-control: 50%;
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
 
-  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Symbols", "Noto Sans Symbols 2", "Noto Sans Math", "Noto Sans Canadian Aboriginal", "Noto Color Emoji", "Apple Color Emoji", sans-serif;
   --type-page: 24px; --type-title: 19px; --type-body: 14px; --type-meta: 13px; --type-small: 12px;
 
   --transition: 180ms cubic-bezier(.16,1,.3,1);
@@ -41,6 +41,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; background: var(--canvas); color: var(--text); overflow: hidden; }
 .hidden { display: none !important; }
+[hidden] { display: none !important; }   /* author rules like .controls{display:flex} must not override the hidden attribute */
 .muted { color: var(--muted); }
 
 /* Accessible skip-link — invisible until focused, matches the
@@ -183,6 +184,11 @@ html, body { height: 100%; background: var(--canvas); color: var(--text); overfl
 }
 .ctrl:not(:disabled):active { box-shadow: var(--shadow-pressed); transform: translateY(1px); }
 
+.btn-sound {
+  margin-top: var(--space-4); background: var(--control); color: var(--text); border: 1px solid var(--line);
+  border-radius: 999px; padding: 8px 18px; font-size: var(--type-meta); cursor: pointer; box-shadow: var(--shadow-soft);
+}
+.btn-sound[aria-pressed="false"] { color: var(--muted); }
 .listener-note { margin-top: var(--space-5); font-size: var(--type-small); color: var(--muted); text-align: center; max-width: 280px; }
 
 .toast {
