@@ -278,7 +278,7 @@ json search(const std::string& q) {
     return {{"results", search_json(q)}, {"maxDuration", config().DURATION_LIMIT}};
 }
 
-json sync(i64 chat, const Viewer& v) {
+json sync(long long chat, const Viewer& v) {
     json ev = json::array();
     ev.push_back(event("room_state", room_state(chat, v)));
     ev.push_back(event("user_info", user_info(chat, v)));
@@ -287,7 +287,7 @@ json sync(i64 chat, const Viewer& v) {
     return {{"events", ev}, {"chat", msgs}, {"serverTime", now_ms()}};
 }
 
-json rpc(i64 chat, const Viewer& v, const json& msg) {
+json rpc(long long chat, const Viewer& v, const json& msg) {
     json ev = json::array();
     const std::string type = msg.value("type", "");
     Perm p = perms(chat, v.id);
