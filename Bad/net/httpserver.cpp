@@ -263,7 +263,7 @@ Response route(const Request& req) {
     }
 
     // ── Telegram-style web player API (signed initData required) ──
-    if (req.path == "/api/search" || util::starts_with(req.path, "/api/rpc/") || util::starts_with(req.path, "/api/sync/")) {
+    if (req.path == "/api/search" || util::starts_with(req.path, "/api/rpc/") || util::starts_with(req.path, "/api/sync/") || req.path == "/api/music-discovery") {
         std::string raw_init = req.init_data;
         if (raw_init.empty()) { auto ii = req.params.find("init_data"); if (ii != req.params.end()) raw_init = ii->second; }
         auto viewer = webapi::verify(raw_init);
@@ -273,6 +273,12 @@ Response route(const Request& req) {
             std::string q = it == req.params.end() ? "" : util::trim(it->second);
             if (q.empty() || q.size() > 800) { res.status = 400; res.body = json{{"error", "bad_query"}}.dump(); return res; }
             res.body = webapi::search(q).dump(-1, ' ', false, json::error_handler_t::replace);
+            return res;
+        }
+        if (req.path == "/api/music-discovery") {
+            json body = json::object();
+            try { body = json::parse(req.body); } catch (...) {}
+            res.body = webapi::discovery(body).dump(-1, ' ', false, json::error_handler_t::replace);
             return res;
         }
         const bool is_rpc = util::starts_with(req.path, "/api/rpc/");

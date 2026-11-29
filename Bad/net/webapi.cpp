@@ -278,6 +278,37 @@ json search(const std::string& q) {
     return {{"results", search_json(q)}, {"maxDuration", config().DURATION_LIMIT}};
 }
 
+json discovery(const json& body) {
+    static std::mutex mu;
+    static std::map<std::string, std::pair<i64, json>> cache;
+    std::string artist, title = "Trending now", query = "trending songs";
+    if (body.contains("seeds") && body["seeds"].is_array() && !body["seeds"].empty()) {
+        artist = util::trim(body["seeds"][0].value("artist", ""));
+        if (!artist.empty()) { query = artist + " songs"; title = "More from " + artist; }
+    }
+    {
+        std::lock_guard<std::mutex> g(mu);
+        auto it = cache.find(query);
+        if (it != cache.end() && now_ms() - it->second.first < 600000) return it->second.second;
+    }
+    json trending = json::array();
+    try {
+        for (auto& j : yt().search_many(query)) {
+            std::string id = j.value("id", "");
+            if (id.empty()) continue;
+            trending.push_back({{"id", id}, {"title", j.value("title", "")}, {"channel", j.value("channel", "")},
+                                {"thumbnail", "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"}, {"platform", "youtube"},
+                                {"url", "https://www.youtube.com/watch?v=" + id}, {"duration", j.value("duration", 0)}});
+            if (trending.size() >= 9) break;
+        }
+    } catch (...) {}
+    json out = {{"home", json::array()}, {"trending", trending}, {"trendingTitle", title}, {"charts", json::array()},
+                {"languages", json::array()}, {"artists", json::array()}, {"albums", json::array()},
+                {"playlists", json::array()}, {"mixes", json::array()}};
+    if (!trending.empty()) { std::lock_guard<std::mutex> g(mu); cache[query] = {now_ms(), out}; }
+    return out;
+}
+
 json sync(long long chat, const Viewer& v) {
     json ev = json::array();
     ev.push_back(event("room_state", room_state(chat, v)));
@@ -306,17 +337,36 @@ json rpc(long long chat, const Viewer& v, const json& msg) {
         } else if (type == "search") {
             ev.push_back(event("search_results", json{{"query", msg.value("query", "")}, {"results", search_json(msg.value("query", ""))}}, msg));
         } else if (type == "mix" || type == "recommendations") {
-            std::string id = msg.contains("track") ? msg["track"].value("id", "") : "";
-            json res = json::array();
-            if (!id.empty()) {
-                for (auto& j : yt().related(id, 20)) {
-                    std::string rid = j.value("id", "");
-                    res.push_back({{"id", rid}, {"title", j.value("title", "")}, {"artist", j.value("channel", "")}, {"duration", j.value("duration", 0)},
-                                   {"thumbnail", "https://i.ytimg.com/vi/" + rid + "/hqdefault.jpg"}, {"platform", "youtube"},
-                                   {"url", "https://www.youtube.com/watch?v=" + rid}});
+            json tr = msg.contains("track") && msg["track"].is_object() ? msg["track"] : json::object();
+            std::string url = tr.value("url", ""), id = tr.value("id", "");
+            // the page matches the answer to its request by this exact query string
+            std::string query = (tr.value("platform", "") != "telegram" && !url.empty()) ? url
+                                : util::trim(tr.value("title", "") + " " + tr.value("artist", ""));
+            if (query.empty()) query = msg.value("query", "");
+            if (id.size() != 11) {
+                id.clear();
+                for (const char* key : {"v=", "youtu.be/"}) {
+                    size_t at = url.find(key);
+                    if (at != std::string::npos && url.size() >= at + std::string(key).size() + 11) { id = url.substr(at + std::string(key).size(), 11); break; }
                 }
             }
-            ev.push_back(event("recommendations_results", json{{"query", msg.value("query", id)}, {"results", res}}, msg));
+            const size_t want = static_cast<size_t>(std::max(1, std::min(20, msg.value("count", 10))));
+            json res = json::array();
+            auto add = [&](const json& j) {
+                std::string rid = j.value("id", "");
+                if (rid.empty() || rid == id || res.size() >= want) return;
+                for (auto& r : res) if (r["id"] == rid) return;
+                res.push_back({{"id", rid}, {"title", j.value("title", "")}, {"artist", j.value("channel", "")}, {"duration", j.value("duration", 0)},
+                               {"thumbnail", "https://i.ytimg.com/vi/" + rid + "/hqdefault.jpg"}, {"platform", "youtube"},
+                               {"url", "https://www.youtube.com/watch?v=" + rid}});
+            };
+            try { if (!id.empty()) for (auto& j : yt().related(id, 30)) add(j); } catch (...) {}
+            if (res.size() < want && !query.empty()) {
+                try { for (auto& j : yt().search_many(query)) add(j); } catch (...) {}
+            }
+            json data = {{"query", query}, {"results", res}};
+            if (res.empty()) data["error"] = "No similar tracks found.";
+            ev.push_back(event("recommendations_results", data, msg));
         } else if (type == "play" || type == "enqueue" || type == "play_collection") {
             if (!p.play) return deny("Only admins can add tracks in this group.");
             std::vector<json> tracks;
@@ -352,7 +402,7 @@ json rpc(long long chat, const Viewer& v, const json& msg) {
             ev.push_back(ack(msg));
         } else if (type == "autoplay") {
             if (!need_control()) return deny("You don't have permission to control playback.");
-            db().set_autoplay(chat, msg.value("autoplay", false));
+            db().set_autoplay(chat, msg.contains("autoplay") && msg["autoplay"].is_boolean() ? msg["autoplay"].get<bool>() : !db().get_autoplay(chat));
             ev.push_back(ack(msg));
         } else if (type == "remove" || type == "clear_queue" || type == "shuffle_queue" || type == "play_up_next") {
             if (!need_control()) return deny("You don't have permission to control playback.");

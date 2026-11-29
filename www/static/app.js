@@ -879,7 +879,7 @@ function renderMusicShelves() {
     dom['artists-list'].replaceChildren(...artists.map(artist => artistButton(artist, true)));
     if (activeArtist) for (const item of [...activeArtist.albums, ...activeArtist.singles]) musicCollections.set(item.id, item);
     const status = dom['music-discovery-status'];
-    status.hidden = !['loading', 'error'].includes(musicShelves.status);
+    status.hidden = musicShelves.status !== 'loading' || ['home', 'trending', 'charts', 'artists'].some(type => musicShelves[type]?.length);  // never show an error line
     if (musicShelves.status === 'error') status.replaceChildren('Couldn’t load music discovery. ', element('button', {
         class: 'text-button',
         type: 'button',
@@ -1197,7 +1197,7 @@ function renderMix() {
     homeAutoplay.checked = autoplay;
     homeAutoplay.setAttribute('aria-busy', String(Boolean(autoplayRequest)));
     const hasRecent = !track && state.history.length > 0;
-    dom['home-recommendations'].hidden = !state.room || !(homeResults.length || (!hasRecent && ['loading', 'error'].includes(mix.status)));
+    dom['home-recommendations'].hidden = !state.room || !homeResults.length;  // no empty box while loading or when nothing was found
     document.getElementById('home-recommendations-title').textContent = track ? 'Similar tracks' : 'Discover tracks';
     for (const id of ['mix-results', 'home-recommendation-tracks']) {
         dom[id].setAttribute('aria-busy', String(mix.status === 'loading'));

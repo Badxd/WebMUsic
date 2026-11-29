@@ -20,6 +20,7 @@ Viewer verify(const std::string& init_data);
 // {"events":[{event,data,requestId?,command?,code?}, ...]}
 json rpc(long long chat, const Viewer& v, const json& msg);    // one command from the page
 json sync(long long chat, const Viewer& v);                    // periodic poll: room_state + chat messages
-json search(const std::string& query);                         // {"results":[...],"maxDuration":n}
+json search(const std::string& query);
+json discovery(const json& body);                              // Home shelves: {"trending":[...],...}                         // {"results":[...],"maxDuration":n}
 
 }  // namespace bot::net::webapi
