@@ -1,11 +1,5 @@
-build*/
-data/
-downloads/
-cache/
-cookies/
-log.txt*
-.env
 
+.env
 *.env
 .env.*
 .env.bak
@@ -15,5 +9,3 @@ __pycache__/
 *.pyc
 bot_workspace/
 *.bak
-third_party/ntgcalls/
-build*/

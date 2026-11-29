@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#20242c">
-    <title>NØX Beats · Music for Telegram</title>
+    <title>Apple Music · Music for Telegram</title>
     <link rel="stylesheet" href="/static/style.css?v=177">
     <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
     <script src="/static/js/bridge.js?v=1"></script>
@@ -14,18 +14,18 @@
 <a class="skip-link" href="#workspace">Skip to workspace</a>
 <div id="app" class="app-shell" hidden>
     <header class="topbar">
-        <a class="brand" href="/" aria-label="NØX Beats home">
+        <a class="brand" href="/" aria-label="Apple Music home">
             <svg class="icon" aria-hidden="true">
                 <use href="/static/assets/icons.svg?v=90#music"/>
             </svg>
-            <span>NØX Beats<span class="brand-dot">.</span></span></a>
+            <span>Apple Music<span class="brand-dot">.</span></span></a>
         <button id="workspace-back" class="icon-button workspace-back" data-action="workspace-back" aria-label="Back"
                 hidden>
             <svg class="icon back-icon" aria-hidden="true">
                 <use href="/static/assets/icons.svg?v=90#arrow"/>
             </svg>
         </button>
-        <span id="page-title" class="page-title" aria-live="polite">NØX Beats</span>
+        <span id="page-title" class="page-title" aria-live="polite">Apple Music</span>
         <div class="room-presence"><span class="connection-dot" id="connection-dot"></span><span id="connection-label"
                                                                                                  role="status">Connecting</span><span
                     class="presence-divider">/</span>
@@ -436,7 +436,7 @@
                         <div class="bot-identity"><span class="bot-avatar" aria-hidden="true"><svg class="icon"><use
                                             href="/static/assets/icons.svg?v=90#music"/></svg><span data-bot-photo
                                                                                                     hidden></span></span>
-                            <div class="bot-identity-copy"><strong data-bot-name>NØX Beats</strong><a class="bot-handle"
+                            <div class="bot-identity-copy"><strong data-bot-name>Apple Music</strong><a class="bot-handle"
                                                                                                      data-bot-link
                                                                                                      target="_blank"
                                                                                                      rel="noopener noreferrer"
@@ -618,7 +618,7 @@
                 <h2 id="appearance-title" class="sr-only">Appearance</h2>
                 <div class="settings-group"><h3 id="theme-title" class="telegram-group-title">Theme</h3>
                     <fieldset class="theme-options" aria-labelledby="theme-title"><label class="theme-option"><input
-                                    type="radio" name="theme" value="system" class="sr-only" checked><span
+                                    type="radio" name="theme" value="system" class="sr-only"><span
                                     class="theme-swatch theme-swatch-system" aria-hidden="true"></span><span>Auto</span>
                             <svg class="icon theme-check" aria-hidden="true">
                                 <use href="/static/assets/icons.svg?v=90#check"/>
@@ -632,6 +632,12 @@
                         </label><label class="theme-option"><input type="radio" name="theme" value="light"
                                                                    class="sr-only"><span
                                     class="theme-swatch theme-swatch-light" aria-hidden="true"></span><span>Light</span>
+                            <svg class="icon theme-check" aria-hidden="true">
+                                <use href="/static/assets/icons.svg?v=90#check"/>
+                            </svg>
+                        </label><label class="theme-option"><input type="radio" name="theme" value="apple"
+                                                                   class="sr-only" checked><span
+                                    class="theme-swatch theme-swatch-apple" aria-hidden="true"></span><span>Apple</span>
                             <svg class="icon theme-check" aria-hidden="true">
                                 <use href="/static/assets/icons.svg?v=90#check"/>
                             </svg>
@@ -1163,7 +1169,7 @@
         <header class="session-header"><span class="brand bot-brand"><span class="bot-avatar" aria-hidden="true"><svg
                             class="icon"><use href="/static/assets/icons.svg?v=90#music"/></svg><span data-bot-photo
                                                                                                       hidden></span></span><span
-                        class="bot-brand-copy"><strong data-bot-name>NØX Beats</strong><span class="bot-active"
+                        class="bot-brand-copy"><strong data-bot-name>Apple Music</strong><span class="bot-active"
                                                                                             data-bot-active
                                                                                             title="Monthly active users on Telegram"
                                                                                             hidden></span></span></span><span
@@ -1188,7 +1194,7 @@
                         </svg>
                     </div>
                     <h2 id="write-access-title">Give your music a voice</h2>
-                    <p id="write-access-description">Allow <span data-bot-name>NØX Beats</span> to message you on
+                    <p id="write-access-description">Allow <span data-bot-name>Apple Music</span> to message you on
                         Telegram and unlock your playback controls.</p>
                     <ul class="write-access-benefits">
                         <li>
@@ -1292,13 +1298,13 @@
                 <p class="session-art-caption">Your favorites.<br>One shared queue.</p>
             </div>
         </div>
-        <footer class="session-footer"><span>NØX Beats · Music for Telegram</span></footer>
+        <footer class="session-footer"><span>Apple Music · Music for Telegram</span></footer>
     </div>
 </section>
 <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" popover="manual" hidden></div>
 <audio id="music-audio" preload="auto"></audio>
 <div id="voice-audios" hidden></div>
-<noscript><p>NØX Beats needs JavaScript to synchronize music. Enable JavaScript and reopen the player in Telegram.</p>
+<noscript><p>Apple Music needs JavaScript to synchronize music. Enable JavaScript and reopen the player in Telegram.</p>
 </noscript>
 </body>
 </html>

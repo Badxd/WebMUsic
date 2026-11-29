@@ -6940,6 +6940,10 @@ body:not(.using-keyboard) .player.is-expanded :is(button, input[type="range"]):f
     background: linear-gradient(135deg, #272c35 50%, #eef2f7 50%);
 }
 
+.theme-swatch-apple {
+    background: linear-gradient(135deg, #fc3c44, #000000 60%);
+}
+
 @media (max-width: 699px) {
     .theme-options {
         grid-template-columns: 1fr;

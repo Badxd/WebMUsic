@@ -122,7 +122,7 @@ function changed(key, value) {
 function renderBotProfile() {
     const profile = state.botProfile;
     if (!profile || typeof profile !== 'object') return;
-    const name = typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim() : 'NØX Beats';
+    const name = typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim() : 'Apple Music';
     const username = typeof profile.username === 'string' && /^[a-zA-Z0-9_]{5,32}$/.test(profile.username) ? profile.username : '';
     const count = Number(profile.monthlyActiveUsers);
     for (const node of document.querySelectorAll('[data-bot-name]')) {
@@ -183,7 +183,7 @@ function participant(user, {voiceParticipant = false} = {}) {
 }
 
 const wideLayout = matchMedia('(min-width: 1100px)');
-const viewTitles = new Map([['home', 'NØX Beats'], ['search', 'Search'], ['queue', 'Queue'], ['library', 'Library'], ['playlist', 'Playlist'], ['music-collection', 'Collection'], ['artists', 'Artists'], ['artist', 'Artist'], ['profile', 'Settings'], ['settings', 'Settings'], ['mix', 'Similar tracks'], ['history', 'Recently played']]);
+const viewTitles = new Map([['home', 'Apple Music'], ['search', 'Search'], ['queue', 'Queue'], ['library', 'Library'], ['playlist', 'Playlist'], ['music-collection', 'Collection'], ['artists', 'Artists'], ['artist', 'Artist'], ['profile', 'Settings'], ['settings', 'Settings'], ['mix', 'Similar tracks'], ['history', 'Recently played']]);
 const settingsTitles = new Map([['account', 'Account'], ['playback', 'Playback'], ['appearance', 'Appearance'], ['room', 'Room settings'], ['partner', 'Partner access']]);
 let settingsSection = 'playback';
 
@@ -261,11 +261,11 @@ function navigate(view, {focus = true} = {}) {
 
 function renderPageTitle() {
     if (state.view === 'home') {
-        text('page-title', 'NØX Beats');
+        text('page-title', 'Apple Music');
         return;
     }
     const title = state.view === 'settings' ? settingsTitles.get(settingsSection) : state.view === 'playlist' ? selectedPlaylist()?.name : viewTitles.get(state.view);
-    text('page-title', title || 'NØX Beats');
+    text('page-title', title || 'Apple Music');
 }
 
 function updateBackButton() {

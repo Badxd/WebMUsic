@@ -12,10 +12,11 @@ export function createAppearance({
     const systemTheme = matchMedia('(prefers-color-scheme: light)');
 
     function paint() {
-        const choice = ['light', 'dark'].includes(preferences.get('theme')) ? preferences.get('theme') : 'system';
+        const stored = preferences.get('theme');
+        const choice = ['light', 'dark', 'apple', 'system'].includes(stored) ? stored : 'apple';
         const selected = choice === 'system' ? (native && telegram?.colorScheme ? telegram.colorScheme : systemTheme.matches ? 'light' : 'dark') : choice;
-        root.dataset.theme = selected === 'light' ? 'light' : 'dark';
-        root.dataset.scheme = root.dataset.theme;
+        root.dataset.theme = selected === 'light' ? 'light' : selected === 'apple' ? 'apple' : 'dark';
+        root.dataset.scheme = root.dataset.theme === 'light' ? 'light' : 'dark';
         for (const input of inputs) input.checked = input.value === choice;
         const canvas = getComputedStyle(root).getPropertyValue('--canvas').trim();
         const meta = document.querySelector('meta[name="theme-color"]');
