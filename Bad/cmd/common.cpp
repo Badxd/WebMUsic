@@ -81,6 +81,11 @@ const std::map<std::string, std::string>& aliases() {
         {"delplaylist", "rmplaylist"}, {"removeplaylist", "rmplaylist"}, {"pplaylist", "playplaylist"}, {"plplay", "playplaylist"}, {"playmylist", "playplaylist"},
         {"saveplaylist", "addplaylist"}, {"addsong", "addplaylist"}, {"maint", "maintenance"}, {"spt", "speedtest"}, {"assistant", "userbot"}, {"userbotjoin", "userbot"}, {"assistantjoin", "userbot"},
         {"join", "userbot"}, {"setcplay", "channelplay"}, {"rtmp", "setrtmp"},
+        // names used by the web-player bot
+        {"fp", "playforce"}, {"rmauth", "unauth"}, {"auths", "authlist"}, {"av", "activevc"}, {"stop_gcast", "stopcast"}, {"stop_broadcast", "stopcast"},
+        {"cplist", "playlist"}, {"createplaylist", "playlist"}, {"deleteplaylist", "clearplaylist"}, {"addtoplaylist", "addplaylist"}, {"addtoplist", "addplaylist"},
+        {"removefromplaylist", "rmplaylist"}, {"rmplist", "rmplaylist"}, {"plistinfo", "playlist"}, {"playlistinfo", "playlist"},
+        {"myplaylists", "playlist"}, {"myplist", "playlist"}, {"webplayer", "player"},
     };
     return a;
 }

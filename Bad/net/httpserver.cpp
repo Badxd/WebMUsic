@@ -24,6 +24,7 @@
 #include "../core/util.hpp"
 #include "../db/db.hpp"
 #include "roomstate.hpp"
+#include "webapi.hpp"
 
 namespace bot::net {
 namespace {
@@ -65,7 +66,7 @@ std::map<std::string, std::string> parse_query(const std::string& qs) {
 }
 
 struct Request {
-    std::string method, path, query, body, range;  // range = raw "Range:" header value
+    std::string method, path, query, body, range, init_data;  // range = raw "Range:" header value
     std::map<std::string, std::string> params;  // merged query params
 };
 
@@ -84,6 +85,10 @@ std::string content_type_for(const std::string& path) {
     if (ends_with(path, ".html")) return "text/html; charset=utf-8";
     if (ends_with(path, ".css")) return "text/css; charset=utf-8";
     if (ends_with(path, ".js")) return "application/javascript; charset=utf-8";
+    if (ends_with(path, ".svg")) return "image/svg+xml";
+    if (ends_with(path, ".json")) return "application/json; charset=utf-8";
+    if (ends_with(path, ".png")) return "image/png";
+    if (ends_with(path, ".jpg")) return "image/jpeg";
     return "application/octet-stream";
 }
 
@@ -244,11 +249,42 @@ Response route(const Request& req) {
         if (read_file("www/index.html", res.body)) { res.content_type = "text/html; charset=utf-8"; return res; }
         res.status = 500; res.body = "index.html missing"; res.content_type = "text/plain"; return res;
     }
+    if (req.method == "GET" && (req.path == "/room" || req.path == "/room/")) {
+        if (read_file("www/index.html", res.body)) { res.content_type = "text/html; charset=utf-8"; return res; }
+    }
+    if (req.method == "GET" && req.path == "/privacy") {
+        if (read_file("www/privacy.html", res.body)) { res.content_type = "text/html; charset=utf-8"; return res; }
+    }
     if (req.method == "GET" && req.path == "/favicon.ico") { res.status = 204; res.body = ""; return res; }
     if (req.method == "GET" && util::starts_with(req.path, "/static/") && req.path.find("..") == std::string::npos) {
         std::string file = "www" + req.path;
         if (read_file(file, res.body)) { res.content_type = content_type_for(file); return res; }
         res.status = 404; res.body = "not found"; res.content_type = "text/plain"; return res;
+    }
+
+    // ── Telegram-style web player API (signed initData required) ──
+    if (req.path == "/api/search" || util::starts_with(req.path, "/api/rpc/") || util::starts_with(req.path, "/api/sync/")) {
+        std::string raw_init = req.init_data;
+        if (raw_init.empty()) { auto ii = req.params.find("init_data"); if (ii != req.params.end()) raw_init = ii->second; }
+        auto viewer = webapi::verify(raw_init);
+        if (!viewer.ok) { res.status = 401; res.body = json{{"error", "unauthorized"}}.dump(); return res; }
+        if (req.path == "/api/search") {
+            auto it = req.params.find("q");
+            std::string q = it == req.params.end() ? "" : util::trim(it->second);
+            if (q.empty() || q.size() > 800) { res.status = 400; res.body = json{{"error", "bad_query"}}.dump(); return res; }
+            res.body = webapi::search(q).dump(-1, ' ', false, json::error_handler_t::replace);
+            return res;
+        }
+        const bool is_rpc = util::starts_with(req.path, "/api/rpc/");
+        i64 chat_id = parse_chat_id(req.path.substr(is_rpc ? 9 : 10));
+        if (!chat_id) { res.status = 400; res.body = json{{"error", "bad_room"}}.dump(); return res; }
+        json msg = json::object();
+        if (is_rpc) { try { msg = json::parse(req.body); } catch (...) {} if (!msg.is_object()) msg = json::object(); }
+        res.body = (is_rpc ? webapi::rpc(chat_id, viewer, msg) : webapi::sync(chat_id, viewer)).dump(-1, ' ', false, json::error_handler_t::replace);
+        return res;
+    }
+    if (req.path == "/api/lyrics" || util::starts_with(req.path, "/api/music-") || req.path == "/api/share") {
+        res.status = 404; res.body = json{{"error", "Not available in this bot."}, {"results", json::array()}}.dump(); return res;
     }
 
     if (req.method == "GET" && util::starts_with(req.path, "/api/stream/")) {
@@ -401,6 +437,7 @@ bool read_request(int fd, Request& req) {
         std::string key = util::lower(util::trim(line.substr(0, colon)));
         std::string val = util::trim(line.substr(colon + 1));
         if (key == "range") req.range = val;
+        if (key == "x-telegram-init-data") req.init_data = val;
         if (key == "content-length") { try { content_length = std::stoul(val); } catch (...) {} }
     }
 
@@ -415,7 +452,7 @@ bool read_request(int fd, Request& req) {
 
 void write_response(int fd, const Response& res) {
     static const std::map<int, std::string> reasons = {
-        {200, "OK"}, {204, "No Content"}, {206, "Partial Content"}, {400, "Bad Request"}, {416, "Range Not Satisfiable"},
+        {200, "OK"}, {204, "No Content"}, {206, "Partial Content"}, {400, "Bad Request"}, {401, "Unauthorized"}, {416, "Range Not Satisfiable"},
         {403, "Forbidden"}, {404, "Not Found"}, {500, "Internal Server Error"},
     };
     auto it = reasons.find(res.status);

@@ -1,4 +1,5 @@
 // /broadcast
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -14,6 +15,11 @@ namespace bot {
 
 void register_broadcast() {
     register_module("broadcast");
+    static std::atomic<bool> cancel_cast{false};
+    on_command({"stopcast"}, Scope::Any, Perm::Sudo, [](const Message& m, const Strings&) {
+        cancel_cast = true;
+        reply(m, "Broadcast will stop after the current message.");
+    });
     on_command({"broadcast"}, Scope::Any, Perm::Sudo, [](const Message& m, const Strings& L) {
         static std::mutex broadcasting;
         if (!m.reply_to) { reply(m, L["gcast_usage"]); return; }
@@ -30,10 +36,12 @@ void register_broadcast() {
         std::set<i64> all = groups;
         all.insert(users.begin(), users.end());
         int count = 0, ucount = 0;
+        cancel_cast = false;
         std::ofstream failed;
         bool has_failed = false;
         auto& c = tg::client();
         for (i64 chat : all) {
+            if (cancel_cast) break;
             try {
                 if (copy) c.copy_message(chat, msg); else c.forward_message(chat, msg);
                 if (groups.count(chat)) ++count; else ++ucount;

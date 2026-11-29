@@ -11,3 +11,11 @@
 Limits: sound works only when the track has a local downloaded file (YouTube/search tracks do; m3u8 or direct URL tracks answer 404 and the page says sound is Video Chat only).
 Not changed: the control API still trusts the `user_id` sent by the page (no Telegram `initData` signature check). Anyone who knows an admin's id could call `/api/control`. Verifying `initData` with the bot token is the proper fix.
 Checked here: JavaScript syntax, `plain_name()` in isolation. The C++ was not built (no toolchain/dependencies in this environment); build it on Heroku or locally and report any compiler message.
+
+## Web player rebuild
+
+- `www/` is now the UI of the Telegram web player (home, search, queue, library, chat, settings). `static/js/bridge.js` makes its WebSocket calls work over HTTP polling against the C++ server (`Bad/net/webapi.cpp`), so the chat system stays.
+- `/api/rpc/<chat>`, `/api/sync/<chat>`, `/api/search` verify Telegram `initData` (HMAC-SHA256, 24 h). The old unsigned `user_id` endpoints are still there for compatibility; `/api/control` should be removed once nothing uses it.
+- Not available (page shows a message): voice chat in the page, partner invites, named multiple playlists, lyrics, music discovery shelves.
+- Dockerfile now copies `www/` (it was missing).
+- Not compiled or run here (no toolchain/dependencies): build it and report compiler errors.

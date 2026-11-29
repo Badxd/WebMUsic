@@ -32,5 +32,6 @@ WORKDIR /app
 COPY --from=build /src/build/cpp-bot /app/cpp-bot
 COPY --from=build /src/third_party/ntgcalls/lib/libntgcalls.so /app/lib/libntgcalls.so
 COPY strings /app/strings
+COPY www /app/www
 COPY Bad/telegram_schema /app/telegram_schema
 CMD ["/app/cpp-bot"]

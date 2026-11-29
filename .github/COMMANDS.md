@@ -288,3 +288,23 @@ A chat id starts with `-100`. Anything else is treated as a user id.
 ```
 
 > ⚠️ `/eval` runs real shell commands on your server. Keep `OWNER_ID` set to your own account only.
+
+## 🌐 Web player (mini app)
+
+The **🎧 Join Room** button under the player card is a normal link (`https://t.me/<bot>/<app>?startapp=<chat id>`), so a long press in Telegram offers *Copy link*, *Open* and *Share*. Set `MINIAPP_LINK` to `https://t.me/<YourBot>/<AppShortName>` and point the Mini App URL (BotFather → `/newapp`) at this server's address.
+
+The page is the Telegram-style player: Home, Search, Queue, Library, room chat, room settings. Telegram's signed `initData` is verified with the bot token on every request.
+
+| Extra command | Same as |
+| :-- | :-- |
+| `/webplayer` | `/player` |
+| `/fp` | `/playforce` |
+| `/rmauth`, `/auths` | `/unauth`, `/authlist` |
+| `/av` | `/activevc` |
+| `/stop_gcast`, `/stop_broadcast` | Sudo: stops a running `/broadcast` after the current message |
+| `/myplaylists`, `/myplist`, `/plistinfo`, `/playlistinfo`, `/cplist`, `/createplaylist` | `/playlist` (one personal playlist per user) |
+| `/addtoplaylist`, `/addtoplist` | `/addplaylist` |
+| `/removefromplaylist`, `/rmplist` | `/rmplaylist` |
+| `/deleteplaylist` | `/clearplaylist` |
+
+**Logger group.** With `LOGGER_ID` set and `/logger on`, the bot also reports the first time each person opens the web player in a chat.

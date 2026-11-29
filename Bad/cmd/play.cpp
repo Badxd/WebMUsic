@@ -5,6 +5,7 @@
 #include <random>
 #include <thread>
 #include "common.hpp"
+#include "webplay.hpp"
 #include "../core/calls.hpp"
 #include "../core/config.hpp"
 #include "../core/log.hpp"
@@ -260,6 +261,49 @@ void register_play() {
         }
         play_handler(m, L, force, m3u8, video, url, util::join(words, " "), std::move(preset));
     });
+}
+
+
+// Web player entry: same rules as /play (play mode, queue limit, duration limit, assistant check), without a chat command.
+std::string web_play(i64 chat, const User& user, const std::string& video_id, const std::string& title, bool force) {
+    try {
+        if (video_id.empty() && title.empty()) return "Nothing to play.";
+        if (db().get_play_mode(chat) || force) {
+            auto admins = db().get_admins(chat);
+            if (std::find(admins.begin(), admins.end(), user.id) == admins.end() && !db().is_auth(chat, user.id) && !is_sudo(user.id))
+                return "Only admins can add tracks in this group.";
+        }
+        if (static_cast<int>(queue().get_queue(chat).size()) >= config().QUEUE_LIMIT) return "The queue is full.";
+        const Strings& L = lang().get(db().get_lang(chat));
+        Message m;
+        m.chat.id = chat; m.chat.type = ChatType::Supergroup; m.from = user;
+        if (db().get_call(chat) && db().get_vc_channel(chat)) return "A channel voice chat is running here.";
+        if (!ensure_assistant(m, L, 0)) return "The assistant could not join the voice chat.";
+        auto& c = tg::client();
+        auto found = yt().search(video_id.empty() ? title : "https://www.youtube.com/watch?v=" + video_id, 0, false);
+        if (!found) return "Track not found.";
+        TrackPtr file = std::make_shared<Track>(*found);
+        if (file->duration_sec > config().DURATION_LIMIT) return "This track is too long.";
+        file->user = user.mention();
+        {
+            auto lock = chat_lock(chat);
+            std::lock_guard<std::recursive_mutex> g(*lock);
+            if (force) queue().force_add(chat, file);
+            else {
+                int position = queue().add(chat, file);
+                if (position != 0 || db().get_call(chat)) return "";
+            }
+        }
+        Message sent = c.send_message(chat, L["play_downloading"]);
+        if (file->file_path.empty()) {
+            std::string fname = YouTube::cached(file->id, false);
+            file->file_path = fname.empty() ? yt().download(file->id, false) : fname;
+        }
+        bad().play_media(chat, sent.id, file);
+        return "";
+    } catch (const std::exception& e) {
+        return std::string("Could not play: ") + e.what();
+    }
 }
 
 }  // namespace bot

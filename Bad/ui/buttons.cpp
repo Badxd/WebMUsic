@@ -26,10 +26,12 @@ Keyboard controls(i64 chat, const std::string& status, const std::string& timer,
                       cb(L[th ? "btn_thumb_on" : "btn_thumb_off"], "controls thumb " + c)});
     }
     if (!remove && !config().MINIAPP_LINK.empty()) {
-        // Short, clean deep link: just the chat_id (e.g. "N1003..."),
-        // nothing else encoded — the page fetches everything live.
-        std::string cid = chat < 0 ? "N" + std::to_string(-chat) : std::to_string(chat);
-        kb.push_back({url("\U0001F3A7 Open Room", config().MINIAPP_LINK + "?startapp=" + cid)});
+        // Telegram deep link in the same form as the web player bots: https://t.me/<bot>/<app>?startapp=<chat id>
+        // It is a URL button, so a long press in Telegram offers Copy Link / Open Link / Share. The page accepts the
+        // raw id (-100...) and the older N<id> form.
+        std::string link = config().MINIAPP_LINK;
+        while (!link.empty() && link.back() == '/') link.pop_back();
+        kb.push_back({url("\U0001F3A7 Join Room", link + "?startapp=" + c)});
     }
     return kb;
 }
